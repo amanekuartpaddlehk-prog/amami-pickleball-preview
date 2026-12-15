@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { addDaysStr, fmtDate, fmtDeadline, jstToday, STATUS_LABEL, yen, type EventStatus, type SportsEvent, type Summary } from '../_lib/api'
+import { addDaysStr, fmtDate, fmtDeadline, jstToday, STATUS_LABEL, yen, type EventStatus, type Reg, type SportsEvent, type Summary } from '../_lib/api'
 import { Alert, Sheet, Stepper } from '../_components/ui'
 import { useAdmin, errMessage } from './AdminContext'
 
@@ -27,6 +27,7 @@ export default function EventsTab() {
   const [form, setForm] = useState<{ mode: 'create' } | { mode: 'edit'; event: SportsEvent } | null>(null)
   const [copyOf, setCopyOf] = useState<SportsEvent | null>(null)
   const [statusOf, setStatusOf] = useState<SportsEvent | null>(null)
+  const [deleteOf, setDeleteOf] = useState<SportsEvent | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -80,11 +81,13 @@ export default function EventsTab() {
             <button type="button" className="sp-btn sm ghost" onClick={() => setForm({ mode: 'edit', event: ev })}>編集</button>
             <button type="button" className="sp-btn sm ghost" onClick={() => setCopyOf(ev)}>コピーして新規</button>
             <button type="button" className="sp-btn sm ghost" onClick={() => setStatusOf(ev)}>状態を変更</button>
+            <button type="button" className="sp-btn sm danger" onClick={() => setDeleteOf(ev)}>削除</button>
           </div>
         </section>
       ))}
 
       {form && <EventForm mode={form.mode} event={form.mode === 'edit' ? form.event : undefined} onClose={() => setForm(null)} onSaved={() => { setForm(null); load() }} />}
+      {deleteOf && <DeleteSheet ev={deleteOf} onClose={() => setDeleteOf(null)} onDone={() => { setDeleteOf(null); load() }} />}
       {copyOf && <CopySheet src={copyOf} onClose={() => setCopyOf(null)} onDone={() => { setCopyOf(null); setScope('upcoming'); load() }} />}
       {statusOf && (
         <Sheet title="開催の状態を変更" onClose={() => setStatusOf(null)}>
@@ -159,11 +162,6 @@ function EventForm(p: EventFormProps) {
     } catch (e2) { setErr(errMessage(e2)) } finally { setBusy(false) }
   }
 
-  async function del() {
-    if (!ev || !window.confirm('この開催予定を削除しますか？（準備中で申込のないものだけ削除できます）')) return
-    try { await call(`/api/sports/admin/events/${ev.id}`, { method: 'DELETE' }); toast('削除しました'); p.onSaved() } catch (e) { setErr(errMessage(e)) }
-  }
-
   return (
     <Sheet title={p.mode === 'create' ? '開催予定を登録' : '開催予定を編集'} onClose={p.onClose}>
       <form onSubmit={submit} noValidate>
@@ -183,7 +181,6 @@ function EventForm(p: EventFormProps) {
         <label className="sp-field"><span className="sp-label">備考・お知らせ（任意）</span><textarea className="sp-textarea" value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="持ち物・集合場所など" /></label>
         {p.mode === 'create' && <label className="sp-check"><input type="checkbox" checked={startNow} onChange={e => setStartNow(e.target.checked)} />登録してすぐ募集を開始する</label>}
         <button type="submit" className="sp-btn lg block" disabled={busy}>{busy ? '保存中…' : p.mode === 'create' ? '登録する' : '保存する'}</button>
-        {p.mode === 'edit' && ev?.status === 'draft' && <button type="button" className="sp-btn block danger" style={{ marginTop: 10 }} onClick={del}>この開催予定を削除</button>}
       </form>
     </Sheet>
   )
@@ -220,6 +217,61 @@ function CopySheet({ src, onClose, onDone }: { src: SportsEvent; onClose: () => 
         <label className="sp-check"><input type="checkbox" checked={startNow} onChange={e => setStartNow(e.target.checked)} />登録してすぐ募集を開始する</label>
         <button type="submit" className="sp-btn lg block" disabled={busy || !first}>{busy ? '登録中…' : `${weeks}件を登録する`}</button>
       </form>
+    </Sheet>
+  )
+}
+
+function DeleteSheet({ ev, onClose, onDone }: { ev: SportsEvent; onClose: () => void; onDone: () => void }) {
+  const { call, toast } = useAdmin()
+  const [info, setInfo] = useState<{ regs: number; paid: number; spent: number } | null>(null)
+  const [word, setWord] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    call<{ registrations: Reg[]; summary: Summary }>(`/api/sports/admin/events/${ev.id}`)
+      .then(r => setInfo({ regs: r.registrations.length, paid: r.summary.paid_total, spent: r.summary.expense_total }))
+      .catch(e => setErr(errMessage(e)))
+  }, [call, ev.id])
+
+  const hasData = !!info && (info.regs > 0 || info.spent > 0)
+  const ready = !!info && (!hasData || word.trim() === '削除')
+
+  async function del() {
+    if (busy || !ready) return
+    setBusy(true); setErr('')
+    try {
+      await call(`/api/sports/admin/events/${ev.id}${hasData ? '?force=1' : ''}`, { method: 'DELETE' })
+      toast('開催を削除しました')
+      onDone()
+    } catch (e) { setErr(errMessage(e)) } finally { setBusy(false) }
+  }
+
+  return (
+    <Sheet title="開催を削除" onClose={onClose}>
+      <p style={{ marginTop: 0 }}><b>{fmtDate(ev.event_date, true)}</b> {ev.title}</p>
+      {err && <Alert kind="error">{err}</Alert>}
+      {!info && !err && <div className="sp-spinner">確認中…</div>}
+      {info && !hasData && <Alert kind="info">申し込み・支出の記録はありません。この開催を削除します。</Alert>}
+      {info && hasData && (
+        <>
+          <Alert kind="error">
+            この開催には記録があります。削除すると<b>すべて消えて、元に戻せません</b>。
+            <ul style={{ margin: '8px 0 0', paddingLeft: '1.2em' }}>
+              <li>申し込み・参加者：{info.regs}件</li>
+              <li>受取済みの参加費：{yen(info.paid)}</li>
+              <li>この開催の支出：{yen(info.spent)}</li>
+            </ul>
+          </Alert>
+          <p className="sp-muted sp-small">不要になっただけなら「開催中止」「開催終了」にすると、履歴として残せます。削除する前に「設定」でバックアップを保存しておくと安心です。</p>
+          <label className="sp-field">
+            <span className="sp-label">確認のため「削除」と入力</span>
+            <input className="sp-input" value={word} onChange={e => setWord(e.target.value)} placeholder="削除" />
+          </label>
+        </>
+      )}
+      <button type="button" className="sp-btn lg block danger-solid" disabled={!ready || busy} onClick={del}>{busy ? '削除中…' : 'この開催を削除する'}</button>
+      <button type="button" className="sp-btn block ghost" style={{ marginTop: 10 }} onClick={onClose}>やめる</button>
     </Sheet>
   )
 }

@@ -363,11 +363,50 @@ test('開催予定の登録・編集・状態変更・削除ルール', async ()
   // 定員は現在の申込人数より小さくできない
   await apply(pub, ev, '甲', 4)
   assert.equal((await adm.patch(`/api/sports/admin/events/${ev.id}`, { capacity: 3 }, ADMIN)).status, 409)
-  // 申込のある開催は削除不可、空の準備中のみ削除可
+  // 記録のある開催は、確認なし(force無し)では削除されない
   assert.equal((await adm.del(`/api/sports/admin/events/${ev.id}`, ADMIN)).status, 409)
+  // 記録のない開催は、状態に関わらず削除できる
   const spare = await mkEvent(adm, { status: 'draft' })
   assert.equal((await adm.del(`/api/sports/admin/events/${spare.id}`, ADMIN)).status, 200)
   assert.equal((await adm.get(`/api/sports/admin/events/${spare.id}`)).status, 404)
+  const openEmpty = await mkEvent(adm, { status: 'open' })
+  assert.equal((await adm.del(`/api/sports/admin/events/${openEmpty.id}`, ADMIN)).status, 200)
+})
+
+test('開催の削除: 記録つきは force 必須。申込・支出も一緒に消え、削除内容は履歴にスナップショットで残る', async () => {
+  const { adm, pub, db } = await setup()
+  const keep = await mkEvent(adm, { title: '残す回', event_date: day(10) })
+  const ev = await mkEvent(adm, { title: '消す回' })
+  const a = await apply(pub, ev, '削除される人', 2)
+  await apply(pub, keep, '残る人', 1)
+  const reg = regOf(await detail(adm, ev), '削除される人')
+  await patchReg(adm, reg.id, { action: 'mark_present' }); await patchReg(adm, reg.id, { action: 'mark_paid' })
+  await adm.post('/api/sports/admin/expenses', { event_id: ev.id, expense_date: ev.event_date, title: '会場', amount: 400 }, ADMIN)
+  await adm.post('/api/sports/admin/expenses', { event_id: keep.id, expense_date: keep.event_date, title: '残る支出', amount: 100 }, ADMIN)
+
+  const no = await adm.del(`/api/sports/admin/events/${ev.id}`, ADMIN)
+  assert.equal(no.status, 409); assert.equal(no.json.code, 'has_data'); assert.match(no.json.error, /申込1件・支出1件/)
+  assert.equal((await adm.get(`/api/sports/admin/events/${ev.id}`)).status, 200, '拒否されたら何も消えていない')
+
+  const ok = await adm.del(`/api/sports/admin/events/${ev.id}?force=1`, ADMIN)
+  assert.equal(ok.status, 200); assert.deepEqual(ok.json.deleted, { registrations: 1, expenses: 1 })
+  assert.equal((await adm.get(`/api/sports/admin/events/${ev.id}`)).status, 404)
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM sports_registrations WHERE event_id = ?').bind(ev.id).first()).n, 0)
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM sports_expenses WHERE event_id = ?').bind(ev.id).first()).n, 0)
+  // 他の開催には影響しない
+  const k = await detail(adm, keep)
+  assert.equal(k.registrations.length, 1); assert.equal(k.summary.expense_total, 100)
+  // 参加者側: 一覧から消え、本人用URLも無効
+  assert.deepEqual((await pub.get('/api/sports/events')).json.events.map(e => e.title), ['残す回'])
+  assert.equal((await pub.get('/api/sports/entry', { headers: { 'X-Entry-Token': a.json.token } })).status, 404)
+  // 集計からも消える
+  assert.equal((await adm.get('/api/sports/admin/reports?group=event')).json.rows.filter(r => r.title === '消す回').length, 0)
+  // 履歴にスナップショットが残る
+  const row = await db.prepare("SELECT summary, before_json FROM sports_audit_log WHERE action = 'event_delete'").first()
+  assert.match(row.summary, /消す回.*申込1件・受取600円・支出400円も削除/)
+  const snap = JSON.parse(row.before_json)
+  assert.equal(snap.event.title, '消す回'); assert.equal(snap.registrations[0].paid_amount, 600); assert.equal(snap.expenses[0].amount, 400)
+  assert.equal((await adm.del('/api/sports/admin/events/99999?force=1', ADMIN)).status, 404)
 })
 
 test('前回の開催をコピーして複数週をまとめて登録（締切は開催日からの差を保つ）', async () => {

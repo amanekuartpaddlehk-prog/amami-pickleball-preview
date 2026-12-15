@@ -1,4 +1,5 @@
 import { wrap, json, fail, getDb, readJson, nowIso, auditStmtIfChanged } from '../../../../_lib/sports/util.js'
+import { REG_COLUMNS } from '../../../../_lib/sports/calc.js'
 import { getEvent, eventDetail, parseEventFields, parseStatus, registeredPeople } from '../../../../_lib/sports/queries.js'
 
 const FIELDS = ['title', 'event_date', 'start_time', 'end_time', 'location', 'fee', 'capacity', 'deadline_at', 'note']
@@ -49,18 +50,30 @@ export const onRequestPatch = wrap(async (ctx) => {
   })
 })
 
-// 履歴を残すため、削除できるのは「申込も支出もない準備中の開催」だけ
+// 開催の削除。申込・支出が1件もなければそのまま削除。
+// 記録がある場合は ?force=1 が必要（申込・支出も一緒に削除）。削除した内容は変更履歴に残す。
 export const onRequestDelete = wrap(async (ctx) => {
   const db = getDb(ctx)
   const event = await getEvent(db, ctx.params.id)
-  const regs = await db.prepare('SELECT COUNT(*) AS n FROM sports_registrations WHERE event_id = ?').bind(event.id).first()
-  const exps = await db.prepare('SELECT COUNT(*) AS n FROM sports_expenses WHERE event_id = ?').bind(event.id).first()
-  if (event.status !== 'draft' || regs.n > 0 || exps.n > 0) {
-    fail(409, '履歴を残すため、申込や支出がある開催・公開済みの開催は削除できません。「開催中止」または「開催終了」にしてください。', 'locked')
+  const force = new URL(ctx.request.url).searchParams.get('force') === '1'
+  const regs = (await db.prepare(`SELECT ${REG_COLUMNS} FROM sports_registrations WHERE event_id = ? ORDER BY id`).bind(event.id).all()).results
+  const exps = (await db.prepare('SELECT * FROM sports_expenses WHERE event_id = ? ORDER BY id').bind(event.id).all()).results
+  if ((regs.length > 0 || exps.length > 0) && !force) {
+    fail(409, `この開催には申込${regs.length}件・支出${exps.length}件の記録があります。削除すると、これらも一緒に消えます。`, 'has_data')
   }
+  const paid = regs.reduce((t, r) => t + r.paid_amount, 0)
+  const spent = exps.reduce((t, x) => t + x.amount, 0)
+  const detail = regs.length || exps.length ? `（申込${regs.length}件・受取${paid.toLocaleString('ja-JP')}円・支出${spent.toLocaleString('ja-JP')}円も削除）` : ''
   await db.batch([
-    db.prepare('DELETE FROM sports_events WHERE id = ? AND status = ?').bind(event.id, 'draft'),
-    auditStmtIfChanged(db, { action: 'event_delete', entityType: 'event', entityId: event.id, eventId: event.id, summary: `準備中の開催「${event.title}」(${event.event_date})を削除`, before: event }),
+    db.prepare('DELETE FROM sports_registrations WHERE event_id = ?').bind(event.id),
+    db.prepare('DELETE FROM sports_expenses WHERE event_id = ?').bind(event.id),
+    db.prepare('DELETE FROM sports_events WHERE id = ?').bind(event.id),
+    // 直前の「開催の削除」が実際に行を消したときだけ記録（削除内容は before に丸ごと残す）
+    auditStmtIfChanged(db, {
+      action: 'event_delete', entityType: 'event', entityId: event.id, eventId: event.id,
+      summary: `開催「${event.title}」(${event.event_date})を削除${detail}`,
+      before: { event, registrations: regs, expenses: exps },
+    }),
   ])
-  return json({ ok: true })
+  return json({ ok: true, deleted: { registrations: regs.length, expenses: exps.length } })
 })
