@@ -5,6 +5,7 @@ on:
     branches: [main]
   repository_dispatch:
     types: [microcms-update]
+  workflow_dispatch: # GitHubの画面から手動で再デプロイできるように
 
 jobs:
   deploy:

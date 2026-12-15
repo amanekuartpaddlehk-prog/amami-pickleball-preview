@@ -1,0 +1,45 @@
+name: Sports setup (manual / one-off)
+
+# 定期スポーツ活動システムの Cloudflare 側の初期設定。手動実行のみ。
+#  preflight … 確認だけ（何も変更しない）
+#  provision … D1作成 → テーブル作成 → Pagesへ接続 → 初期パスワードをシークレット登録（何度実行しても安全）
+# 協会アカウントの Secrets（CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID）を使う。
+# 実行前に「アカウントID」「プロジェクトのドメイン」が想定どおりか検査し、違えば何も変更せず中止する。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'preflight=確認のみ / provision=設定する'
+        required: true
+        default: preflight
+        type: choice
+        options:
+          - preflight
+          - provision
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sports-setup
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cloudflare setup
+        run: node scripts/sports-cf-setup.mjs "$MODE"
+        env:
+          MODE: ${{ inputs.mode }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EXPECTED_ACCOUNT_ID: c6c3a1333a73c80ad6cf5acd14cb69a9
+          EXPECTED_DOMAIN: artpaddle.achieve8.jp
+          SPORTS_ADMIN_INITIAL_PASSWORD: ${{ secrets.SPORTS_ADMIN_INITIAL_PASSWORD }}
