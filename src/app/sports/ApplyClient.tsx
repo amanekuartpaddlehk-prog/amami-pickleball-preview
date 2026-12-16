@@ -6,6 +6,7 @@ import {
   type PublicEvent, type SavedEntry,
 } from './_lib/api'
 import { Alert, Stepper } from './_components/ui'
+import { GUIDE_PATH, NOTICE_FORM_POINTS } from './_lib/guideContent'
 
 interface RegisterRes {
   registration: { id: number; name: string; party_size: number; fee: number; total: number }
@@ -42,6 +43,11 @@ export default function ApplyClient() {
       <p className="sp-muted" style={{ marginTop: -6, marginBottom: 14 }}>
         参加したい回を選んで、お名前と人数を入力してください。ログインは不要です。
       </p>
+      <a className="sp-guide-banner" href={`${GUIDE_PATH}#about`}>
+        <span className="ico" aria-hidden="true">📖</span>
+        <span><b>はじめての方へ</b><br />ピックルボールとは・ルール・マナーを見る</span>
+        <span className="arrow" aria-hidden="true">›</span>
+      </a>
       {error && <Alert kind="error">{error}</Alert>}
       {events === null && !error && <div className="sp-spinner">読み込み中…</div>}
       {events !== null && events.length === 0 && (
@@ -66,6 +72,9 @@ function EventCard({ ev, saved, onApplied }: { ev: PublicEvent; saved?: SavedEnt
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
+  const [agreed, setAgreed] = useState(false)
+  const [agreeErr, setAgreeErr] = useState(false)
+  const agreeRef = useRef<HTMLInputElement>(null)
   const requestId = useRef(newRequestId())
 
   const maxCount = Math.max(1, Math.min(20, ev.remaining ?? 20))
@@ -77,6 +86,12 @@ function EventCard({ ev, saved, onApplied }: { ev: PublicEvent; saved?: SavedEnt
     e.preventDefault()
     if (busy) return
     if (!name.trim()) { setErr('お名前を入力してください。'); return }
+    if (!agreed) {
+      setErr('注意事項を読んで、「注意事項を確認しました」にチェックを入れてください。')
+      setAgreeErr(true)
+      agreeRef.current?.focus()
+      return
+    }
     setBusy(true)
     setErr('')
     try {
@@ -87,6 +102,7 @@ function EventCard({ ev, saved, onApplied }: { ev: PublicEvent; saved?: SavedEnt
       saveEntry(ev.id, { token: r.token, name: r.registration.name, party_size: r.registration.party_size })
       setDone(r)
       setOpen(false)
+      setAgreed(false)
       requestId.current = newRequestId()
       onApplied()
     } catch (e2) {
@@ -124,6 +140,11 @@ function EventCard({ ev, saved, onApplied }: { ev: PublicEvent; saved?: SavedEnt
             {ev.fee === 0 ? '参加費 無料' : `${yen(ev.fee)} × ${done.registration.party_size}人 = ${yen(done.registration.total)}`}
           </Alert>
           <p className="sp-cash">参加費は当日、現金にてお支払いください。</p>
+          <a className="sp-guide-banner" href={`${GUIDE_PATH}#rules`}>
+            <span className="ico" aria-hidden="true">📖</span>
+            <span><b>当日までにご確認ください</b><br />ルール・マナー・注意事項を見る</span>
+            <span className="arrow" aria-hidden="true">›</span>
+          </a>
           <div className="sp-card" style={{ background: '#faf6ec', boxShadow: 'none' }}>
             <h3 className="sp-h3">あなた専用の「変更・キャンセル用リンク」</h3>
             <p className="sp-muted sp-small" style={{ marginTop: 0 }}>人数の変更やキャンセルはこのリンクからできます。保存しておいてください（この端末にも自動で保存しました）。他の人には共有しないでください。</p>
@@ -169,6 +190,18 @@ function EventCard({ ev, saved, onApplied }: { ev: PublicEvent; saved?: SavedEnt
             <div className="sum">{yen(total)}</div>
           </div>
           <p className="sp-cash">参加費は当日、現金にてお支払いください。</p>
+          <div className="sp-notice" role="group" aria-label="申し込み前の注意事項">
+            <h3 className="sp-h3">申し込む前にお読みください</h3>
+            <ul className="sp-bullets">
+              {NOTICE_FORM_POINTS.map(p => <li key={p}>{p}</li>)}
+            </ul>
+            <a className="sp-link" href={`${GUIDE_PATH}#notice`} target="_blank" rel="noopener noreferrer">くわしい注意事項を見る（新しいタブで開きます）</a>
+            <label className={`sp-check sp-agree${agreeErr && !agreed ? ' err' : ''}`}>
+              <input ref={agreeRef} type="checkbox" checked={agreed} onChange={e => { setAgreed(e.target.checked); if (e.target.checked) { setAgreeErr(false); setErr('') } }} aria-invalid={agreeErr && !agreed} />
+              <span><b>注意事項を確認しました</b></span>
+            </label>
+            {agreeErr && !agreed && <p className="sp-field-error" role="alert">申し込むには、チェックを入れてください。</p>}
+          </div>
           <button type="submit" className="sp-btn lg block" disabled={busy}>{busy ? '送信中…' : 'この内容で申し込む'}</button>
           <button type="button" className="sp-link" style={{ width: '100%' }} onClick={() => setOpen(false)}>やめる</button>
         </form>

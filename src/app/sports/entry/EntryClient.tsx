@@ -144,6 +144,11 @@ export default function EntryClient() {
         </section>
       )}
 
+      <a className="sp-guide-banner" style={{ marginTop: 14 }} href="/sports/guide/#rules">
+        <span className="ico" aria-hidden="true">📖</span>
+        <span><b>ルール・マナー・注意事項</b><br />当日までにご確認ください</span>
+        <span className="arrow" aria-hidden="true">›</span>
+      </a>
       <a className="sp-btn block ghost" style={{ marginTop: 14 }} href="/sports/">参加申し込みページへ</a>
     </main>
   )

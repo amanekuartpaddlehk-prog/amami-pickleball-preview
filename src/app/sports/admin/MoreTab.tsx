@@ -15,6 +15,7 @@ export default function MoreTab({ onPasswordChanged, onLogout }: { onPasswordCha
     <div className="sp-stack">
       <h1 className="sp-h2">設定</h1>
       <LinkCard />
+      <GuideLinkCard />
       <OpeningBalance />
       <PasswordCard onChanged={onPasswordChanged} />
       <AuditCard />
@@ -37,6 +38,22 @@ function LinkCard() {
       <div className="sp-row" style={{ marginTop: 10 }}>
         <button type="button" className="sp-btn sm" onClick={async () => { setCopied(await copyText(url)); setTimeout(() => setCopied(false), 2000) }}>{copied ? 'コピーしました' : 'リンクをコピー'}</button>
         <a className="sp-btn sm ghost" href="/sports/" target="_blank" rel="noopener noreferrer">開いて確認</a>
+      </div>
+    </section>
+  )
+}
+
+function GuideLinkCard() {
+  const [copied, setCopied] = useState(false)
+  const url = typeof window !== 'undefined' ? `${window.location.origin}/sports/guide/` : '/sports/guide/'
+  return (
+    <section className="sp-card">
+      <h3 className="sp-h3">ご案内ページ（ルール・マナー・注意事項）</h3>
+      <p className="sp-muted sp-small" style={{ marginTop: 0 }}>ピックルボールとは、ルールの図解、参加のマナー、注意事項（無断参加NG・お子さま参加など）をまとめたページです。申し込み画面からもリンクしています。申し込みの締切後も、いつでも見られます。参加者への共有にも使えます。</p>
+      <div className="sp-url">{url}</div>
+      <div className="sp-row" style={{ marginTop: 10 }}>
+        <button type="button" className="sp-btn sm" onClick={async () => { setCopied(await copyText(url)); setTimeout(() => setCopied(false), 2000) }}>{copied ? 'コピーしました' : 'リンクをコピー'}</button>
+        <a className="sp-btn sm ghost" href="/sports/guide/" target="_blank" rel="noopener noreferrer">開いて確認</a>
       </div>
     </section>
   )

@@ -17,6 +17,7 @@ export default function SportsLayout({ children }: { children: React.ReactNode }
           <span className="sp-brand-sub">あまねくアートパドル協会</span>
           <span className="sp-brand-main">定期スポーツ活動</span>
         </div>
+        <a className="sp-header-link" href="/sports/guide/">📖 ご案内</a>
       </header>
       {children}
     </div>
