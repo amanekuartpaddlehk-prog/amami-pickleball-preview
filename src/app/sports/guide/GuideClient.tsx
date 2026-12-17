@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NOTICE_BLOCKS, type GuideTabId } from '../_lib/guideContent'
 import { CourtDiagram, KitchenDiagram, TwoBounceDiagram } from './diagrams'
+import { CountEasy, Faq, Glossary, ScoreWalk } from './count'
 
 const TABS: { id: GuideTabId; label: string; icon: string }[] = [
   { id: 'about', label: 'はじめに', icon: '🏓' },
@@ -187,20 +188,27 @@ function RulesPanel() {
         </ul>
       </section>
 
-      <section className="sp-card">
-        <h2 className="sp-h3">⑤ 点数の数え方</h2>
-        <ScoreDiagram />
-        <ul className="sp-bullets">
-          <li><b>点が入るのは、サーブ側だけ</b>です。サーブ側がラリーに勝つと1点。そのまま同じ人が、左右を替えてサーブを続けます。</li>
-          <li>サーブ側がラリーに負けたら、点は入りません。<b>1人目</b>の人が負けたら<b>2人目</b>の人へ。<b>2人目</b>の人が負けたら、<b>相手のチームにサーブ権</b>が移ります。</li>
-          <li><b>11点を先に取ったチームの勝ち</b>です。ただし、<b>2点差</b>がつくまで続けます。</li>
-          <li>サーブ側の<b>点数が偶数</b>（0・2・4…）なら<b>右</b>から、<b>奇数</b>（1・3・5…）なら<b>左</b>からサーブします。</li>
-          <li>ゲームのはじめだけ、最初のサーブ側は「2人目」から始まります（1回負けたら、すぐ相手のサーブ）。</li>
-        </ul>
+      <section className="sp-card" id="count">
+        <h2 className="sp-h3">⑤ 点数の数え方（ダブルス）</h2>
+        <p className="sp-small sp-muted" style={{ marginTop: 0 }}>
+          むずかしく見えますが、まずは3つだけです。A・B（赤チーム）とC・D（青チーム）の4人の試合として、順番に見ていきましょう。
+        </p>
+        <CountEasy />
+        <p className="sp-small" style={{ margin: '12px 0 0' }}>
+          <b>11点を先に取ったチームの勝ち</b>です。ただし、<b>2点差</b>がつくまで続けます。わからなくなったら、みんなで確認して大丈夫です。
+        </p>
       </section>
 
       <section className="sp-card">
-        <h2 className="sp-h3">ミス（フォールト）になるとき</h2>
+        <h2 className="sp-h3">⑥ 試合の流れを見てみよう（例）</h2>
+        <p className="sp-small sp-muted" style={{ marginTop: 0 }}>
+          赤チームのAさんのサーブからスタートです。コートの図の金の丸が、サーブする人です。得点板の数字と、サーブ前に言う点数を、見比べてください。
+        </p>
+        <ScoreWalk />
+      </section>
+
+      <section className="sp-card">
+        <h2 className="sp-h3">⑦ ミス（フォールト）になるとき</h2>
         <ul className="sp-bullets">
           <li>ボールが、ネットにかかる・ラインの外に落ちる</li>
           <li>2バウンドルールを守らず、ノーバウンドで打つ</li>
@@ -210,21 +218,16 @@ function RulesPanel() {
           <li>サーブが、ななめ向かいのサービスエリアに入らない</li>
         </ul>
       </section>
-    </div>
-  )
-}
 
-function ScoreDiagram() {
-  return (
-    <div className="gd-score" role="group" aria-label="得点のコールの例。4、2、1。">
-      <div className="gd-score-call" aria-hidden="true">
-        <div className="cell"><div className="num">4</div><div className="cap">サーブ側の<br />点数</div></div>
-        <div className="sep">−</div>
-        <div className="cell"><div className="num">2</div><div className="cap">レシーブ側の<br />点数</div></div>
-        <div className="sep">−</div>
-        <div className="cell"><div className="num">1</div><div className="cap">サーバーは<br />1人目か2人目か</div></div>
-      </div>
-      <p className="gd-score-note">サーブの前に、サーバーが「<b style={{ whiteSpace: 'nowrap' }}>よんー、にー、いち</b>」のように、大きな声で言います。これが「スコアコール」です。</p>
+      <section className="sp-card">
+        <h2 className="sp-h3">言葉の説明</h2>
+        <Glossary />
+      </section>
+
+      <section className="sp-card">
+        <h2 className="sp-h3">よくある疑問</h2>
+        <Faq />
+      </section>
     </div>
   )
 }
