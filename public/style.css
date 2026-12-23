@@ -2049,6 +2049,23 @@ p:last-child {
   }
 }
 
+/* ヘッダー: 幅が約1140px以下では、ロゴとメニューが重なるため、三本線のメニューに切り替える */
+@media (max-width: 1140px) {
+  .site-nav,
+  .header-cta,
+  .lang-switcher:not(.lang-switcher-mobile) {
+    display: none;
+  }
+
+  .hamburger {
+    display: flex;
+  }
+
+  .mobile-menu {
+    display: flex;
+  }
+}
+
 @media (max-width: 768px) {
   .site-nav,
   .header-cta,

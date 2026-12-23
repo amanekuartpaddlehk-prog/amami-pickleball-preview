@@ -9,7 +9,7 @@
     "test:sports": "node --no-warnings --test tests/sports/*.test.mjs"
   },
   "dependencies": {
-    "microcms-js-sdk": "^3.4.0",
+    "microcms-js-sdk": "^3.6.0",
     "next": "14.2.5",
     "react": "^18",
     "react-dom": "^18"

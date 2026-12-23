@@ -6,11 +6,10 @@
 // ============================================================
 const MAINTENANCE_MODE = false
 
+// 旧テスト用アドレス（pages.dev）。ログイン用のIDとパスワードは廃止し、本番ドメインへ転送する。
+// （以前はIDとパスワードをコードに書いていたが、公開リポジトリのため、廃止した）
 const STAGING_HOSTNAME = 'amami-pickleball-preview.pages.dev'
-const PUBLIC_PREFIXES = ['/login', '/api/login', '/api/webhook']
-const STATIC_EXTS = /\.(css|js|ico|png|jpg|jpeg|svg|webp|woff2?|ttf|gif|mp4|json)$/i
-const AUTH_COOKIE = 'pb-staging'
-const AUTH_VALUE = 'amami-pb-auth-2025'
+const PRODUCTION_ORIGIN = 'https://artpaddle.achieve8.jp'
 
 // メンテナンス中でも通すパス（microCMS更新→自動デプロイ用webhook / ロゴ・ファビコン）
 const MAINTENANCE_PASSTHROUGH = ['/api/webhook', '/assets/images/logo.jpg']
@@ -95,19 +94,12 @@ export async function onRequest(context) {
     return maintenanceResponse()
   }
 
-  // 静的ファイル・ログインページはスルー
-  if (STATIC_EXTS.test(path)) return next()
-  if (PUBLIC_PREFIXES.some(p => path.startsWith(p))) return next()
+  // microCMS の更新通知だけは、このアドレスでも受け付ける（宛先の設定を変えなくて済むように）
+  if (path === '/api/webhook') return next()
 
-  // Cookie チェック
-  const cookieHeader = request.headers.get('Cookie') ?? ''
-  const authorized = cookieHeader
-    .split(';')
-    .some(c => c.trim() === `${AUTH_COOKIE}=${AUTH_VALUE}`)
-
-  if (authorized) return next()
-
-  // 未認証 → /login にリダイレクト
-  const from = encodeURIComponent(path + url.search)
-  return Response.redirect(`${url.origin}/login/?from=${from}`, 302)
+  // それ以外は、本番ドメインへ転送する（ブラウザに覚えさせない）
+  return new Response(null, {
+    status: 301,
+    headers: { Location: `${PRODUCTION_ORIGIN}${path}${url.search}`, 'Cache-Control': 'no-store' },
+  })
 }

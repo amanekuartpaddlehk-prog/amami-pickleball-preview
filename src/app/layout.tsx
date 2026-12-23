@@ -3,8 +3,18 @@ import Script from 'next/script'
 import { LanguageProvider } from '@/context/LanguageContext'
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://artpaddle.achieve8.jp'),
   title: 'あまねくアートパドル協会',
   description: '一般社団法人アチーブエイト / あまねくアートパドル協会の公式サイト',
+  // シェアしたときの画像は、このフォルダの opengraph-image.jpg / twitter-image.jpg が自動で使われる
+  openGraph: {
+    type: 'website',
+    siteName: 'あまねくアートパドル協会',
+    locale: 'ja_JP',
+    title: 'あまねくアートパドル協会 | 奄美大島でアートパドルを楽しもう',
+    description: 'アートとスポーツで、島から世界へ。奄美大島を拠点に、年齢・体力を問わず楽しめるアートパドル（ピックルボール）の普及活動をしています。',
+  },
+  twitter: { card: 'summary_large_image' },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

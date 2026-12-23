@@ -754,12 +754,58 @@ test('バックアップ→復元: 元どおりに戻る・不正ファイルや
   assert.ok((await adm.get('/api/sports/admin/audit')).json.entries.some(e => e.action === 'restore'))
 })
 
-test('既存サイトの機能に影響しない: メンテナンス/ステージング認証/webhook の挙動は従来どおり', async () => {
+test('既存サイトの機能に影響しない: 本番は素通し・旧テスト用アドレスは本番へ転送', async () => {
   const { app } = await setup()
   const web = createClient(app, { host: 'artpaddle.achieve8.jp', ip: '192.0.2.99' })
   assert.equal((await web.get('/about/')).status, 404) // 静的ファイルへ素通し（メンテナンスOFF）
   const stg = createClient(app, { host: 'amami-pickleball-preview.pages.dev', ip: '192.0.2.98' })
-  const r = await stg.get('/sports/')
-  assert.equal(r.status, 302, 'ステージングは従来どおりログインへ')
-  assert.match(r.headers.get('location'), /\/login\//)
+  const r = await stg.get('/sports/?x=1')
+  assert.equal(r.status, 301, '旧テスト用アドレスは本番ドメインへ転送')
+  assert.equal(r.headers.get('location'), 'https://artpaddle.achieve8.jp/sports/?x=1')
+  assert.equal(r.headers.get('cache-control'), 'no-store')
+  // ログイン用のIDとパスワードは廃止（ログインAPIは存在しない）
+  assert.equal((await stg.post('/api/login', { user: 'amami', pass: 'pickleball2025' })).status, 301)
+  assert.equal((await web.post('/api/login', { user: 'amami', pass: 'pickleball2025' })).status, 404)
+})
+
+test('更新通知(webhook): 合言葉が未設定なら従来どおり／設定済みなら合言葉なしを断る', async () => {
+  const calls = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => { calls.push({ url: String(url), init }); return new Response(null, { status: 204 }) }
+  try {
+    // ① 合言葉なしの設定（移行期間）: 従来どおり受け付ける
+    const open = createClient(await createApp({ GITHUB_PAT: 'pat-test' }), { ip: '192.0.2.50' })
+    const r0 = await open.post('/api/webhook', { id: 'x' })
+    assert.equal(r0.status, 200)
+    assert.equal(calls.length, 1)
+    assert.match(calls[0].url, /\/dispatches$/)
+
+    // ② 合言葉あり
+    calls.length = 0
+    const SECRET = 'test-webhook-secret'
+    const app = await createApp({ GITHUB_PAT: 'pat-test', WEBHOOK_SECRET: SECRET })
+    const c = createClient(app, { ip: '192.0.2.51' })
+    assert.equal((await c.post('/api/webhook', { id: 'x' })).status, 401, '合言葉なしは拒否')
+    assert.equal((await c.post('/api/webhook', { id: 'x' }, { headers: { 'X-Webhook-Secret': 'wrong' } })).status, 401, '違う合言葉は拒否')
+    assert.equal((await c.post('/api/webhook', { id: 'x' }, { headers: { 'X-MICROCMS-Signature': 'deadbeef' } })).status, 401, '違う署名は拒否')
+    assert.equal(calls.length, 0, '拒否したときは GitHub を呼ばない')
+    assert.equal((await c.post('/api/webhook', { id: 'x' }, { headers: { 'X-Webhook-Secret': SECRET } })).status, 200)
+    assert.equal(calls.length, 1)
+
+    // ③ microCMS の署名（本文のHMAC-SHA256）
+    const body = JSON.stringify({ id: 'y', type: 'edit' })
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, '0')).join('')
+    const r3 = await c.post('/api/webhook', body, { raw: true, headers: { 'Content-Type': 'application/json', 'X-MICROCMS-Signature': sig } })
+    assert.equal(r3.status, 200)
+    assert.equal(calls.length, 2)
+
+    // ④ GitHub がエラーを返しても、中身は外に出さない
+    globalThis.fetch = async () => new Response('SECRET-DETAIL', { status: 403 })
+    const r4 = await c.post('/api/webhook', { id: 'x' }, { headers: { 'X-Webhook-Secret': SECRET } })
+    assert.equal(r4.status, 500)
+    assert.ok(!r4.text.includes('SECRET-DETAIL'))
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })

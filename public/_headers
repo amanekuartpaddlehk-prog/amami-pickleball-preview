@@ -1,0 +1,9 @@
+# Cloudflare Pages: 全ページ共通のセキュリティヘッダー
+# （/api/ など Functions が返す応答には適用されない。そちらはコード側で設定している）
+/*
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=15552000
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  # まず「報告のみ」で運用し、問題がないことを確認してから Content-Security-Policy に切り替える
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://images.microcms-assets.io; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

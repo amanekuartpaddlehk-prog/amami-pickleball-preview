@@ -1,0 +1,23 @@
+# 部品（パッケージ・自動公開の部品）が古くなったら、更新の提案（Pull Request）を自動で作る。
+# セキュリティの修正は、この設定とは別に、GitHubが自動で提案する。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # 大きな更新（メジャー）は、確認しながら手動で行う
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
