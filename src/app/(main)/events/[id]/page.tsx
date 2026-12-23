@@ -8,10 +8,11 @@ import {
 
 import EventTitleAutoFit from './EventTitleAutoFit'
 
+// Next.js 15 以降、params は非同期（Promise）で渡される
 type PageProps = {
-  params: {
+  params: Promise<{
     id: string
-  }
+  }>
 }
 
 export async function generateStaticParams() {
@@ -25,7 +26,8 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
-  const event = await getEventDetail(params.id)
+  const { id } = await params
+  const event = await getEventDetail(id)
 
   if (!event) {
     return {
@@ -88,7 +90,8 @@ function linkify(text: string) {
 export default async function EventDetailPage({
   params,
 }: PageProps) {
-  const event = await getEventDetail(params.id)
+  const { id } = await params
+  const event = await getEventDetail(id)
 
   if (!event) {
     notFound()
